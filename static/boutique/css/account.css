@@ -14,6 +14,32 @@
   color: #b28f48;
 }
 
+.header-logout-form {
+  display: flex;
+  margin: 0;
+}
+
+.header-logout-button {
+  padding: 2px 0 3px;
+  border: 0;
+  border-bottom: 1px solid rgba(156, 123, 55, .45);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: color .2s ease, border-color .2s ease;
+}
+
+.header-logout-button:hover {
+  color: #9c7b37;
+  border-bottom-color: #9c7b37;
+}
+
+.header-logout-button:focus-visible {
+  outline: 2px solid #9c7b37;
+  outline-offset: 4px;
+}
+
 .order-history form .signout-button {
   min-height: 44px;
   padding: 0 20px;

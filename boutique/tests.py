@@ -6,12 +6,14 @@ from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core import mail
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
@@ -67,12 +69,79 @@ class ImageSourceTests(SimpleTestCase):
 
         self.assertEqual(sources, [
             'https://example.supabase.co/storage/v1/object/public/'
+            'Yorwani-media/products/missing%20shirt.png',
+            'https://example.supabase.co/storage/v1/object/public/'
             'Yorwani-media/missing%20shirt.png',
             'https://images.example.test/valid.png',
         ])
 
+    @override_settings(
+        SUPABASE_STORAGE_PUBLIC_BASE_URL=(
+            'https://example.supabase.co/storage/v1/object/public/Yorwani-media'
+        )
+    )
+    def test_local_media_path_falls_back_to_public_supabase_object(self):
+        class LocalImage:
+            name = 'products/photo.png'
+            url = '/media/products/photo.png'
+
+        self.assertEqual(image_source_urls(LocalImage()), [
+            '/media/products/photo.png',
+            'https://example.supabase.co/storage/v1/object/public/'
+            'Yorwani-media/products/photo.png',
+            'https://example.supabase.co/storage/v1/object/public/'
+            'Yorwani-media/photo.png',
+        ])
+
     def test_non_http_external_urls_are_ignored(self):
         self.assertEqual(image_source_urls(None, 'javascript:alert(1)'), [])
+
+
+class WaveOrderEmailTemplateTests(SimpleTestCase):
+    def test_wave_order_received_email_includes_payment_link_and_manual_24_hour_confirmation(self):
+        order = SimpleNamespace(
+            customer_name='Client test',
+            reference='YR-TEST',
+            get_payment_method_display=lambda: 'Wave maintenant',
+            items=SimpleNamespace(all=lambda: []),
+            total=25000,
+            payment_method='wave',
+            wave_launch_url='https://pay.wave.com/example?amount=25000',
+            wave_checkout_id='',
+            address='Adresse test',
+            city='Ville test',
+        )
+
+        body = render_to_string('boutique/emails/order_received.txt', {
+            'order': order,
+            'store_url': 'https://yorwani.example/',
+            'order_url': 'https://yorwani.example/commande/YR-TEST/',
+            'orders_url': 'https://yorwani.example/compte/commandes/',
+        })
+
+        self.assertIn(order.wave_launch_url, body)
+        self.assertIn('sous 24 heures', body)
+        self.assertIn('vérifierons manuellement la réception du paiement', body)
+
+
+class HeaderLogoutTests(SimpleTestCase):
+    def test_authenticated_customer_has_logout_action_in_header(self):
+        user = SimpleNamespace(
+            is_authenticated=True,
+            is_superuser=False,
+            email='client@example.test',
+            get_full_name=lambda: 'Client test',
+        )
+
+        html = render_to_string('boutique/base.html', {
+            'user': user,
+            'cart_count': 0,
+            'BRAND_LOGO_URL': '',
+        })
+
+        self.assertIn('class="header-logout-form"', html)
+        self.assertIn('action="/deconnexion/"', html)
+        self.assertIn('Déconnexion</button>', html)
 
 
 class StorefrontTests(TestCase):
@@ -874,6 +943,7 @@ class StorefrontTests(TestCase):
         account_page = self.client.get(reverse('historique_commandes'))
         self.assertContains(account_page, 'Awa Diallo')
         self.assertContains(account_page, 'boutique/css/account.css')
+        self.assertContains(account_page, 'class="header-logout-form"')
         self.assertContains(account_page, 'class="signout-button"')
 
         response = self.client.post(reverse('deconnexion'))

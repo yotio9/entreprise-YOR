@@ -29,7 +29,7 @@ Le `startCommand` Render exécute `python manage.py migrate --noinput` avant Gun
 
 ## Stockage des médias
 
-`yorwani/settings.py` configure `FileSystemStorage` par défaut en développement local. En production (`DEBUG=0`), il exige les variables Supabase et configure `django-storages` (`storages.backends.s3.S3Storage`) avec un endpoint S3 Supabase et des URL publiques sans signature.
+`yorwani/settings.py` configure `FileSystemStorage` par défaut en développement local. Avec `NEXT_PUBLIC_SUPABASE_URL` et `SUPABASE_STORAGE_BUCKET`, les URL publiques des médias existants peuvent aussi être générées localement, sans clés S3; les nouveaux téléversements restent alors sur disque. En production (`DEBUG=0`), les variables Supabase sont exigées et Django utilise `django-storages` (`storages.backends.s3.S3Storage`) avec un endpoint S3 Supabase et des URL publiques sans signature.
 
 Le Blueprint déclare `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_STORAGE_REGION`, `SUPABASE_S3_ACCESS_KEY_ID` et `SUPABASE_S3_SECRET_ACCESS_KEY`. Les deux clés sont `sync:false`. Le Blueprint versionné indique le bucket `Yorwani-media` et la région `eu-west-3`. Cela confirme l'intention de configurer Supabase Storage, mais pas que les variables secrètes sont correctement renseignées dans Render.
 
@@ -63,6 +63,8 @@ Les instantanés `OrderItem` préservent le nom et le prix historiques. Les chan
 - Les détails et reçus de commande sont accessibles au propriétaire de la commande ou au superutilisateur.
 - Les mutations Web existantes passent par des requêtes POST protégées par CSRF.
 - Le webhook Wave est exempté de CSRF, mais vérifie la signature du webhook.
+
+Pour le paiement marchand Wave manuel, `WAVE_PAYMENT_LINK_BASE` contient le lien marchand privé de configuration (dans `.env` local ou l'environnement Render, jamais dans Git). L'application remplace `amount` par le total XOF de chaque commande. Sans clé API ni webhook, le paiement reste en attente jusqu'à sa vérification et sa confirmation manuelles par un administrateur; le client reçoit alors l'e-mail de paiement confirmé.
 
 ## Opérations et outils actuels
 

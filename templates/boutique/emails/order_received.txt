@@ -13,6 +13,7 @@ Total : {{ order.total|floatformat:0 }} FCFA
 {{ order.wave_launch_url }}
 {% if order.wave_checkout_id %}Wave confirmera le paiement automatiquement par e-mail.{% else %}Notre équipe vérifiera la réception et vous enverra la confirmation.{% endif %}
 {% else %}Le lien de paiement Wave vous sera envoyé par e-mail dès qu’il sera prêt.{% endif %}
+{% if not order.wave_checkout_id %}Nous vérifierons manuellement la réception du paiement et vous enverrons un e-mail de confirmation sous 24 heures.{% endif %}
 Après confirmation du paiement, votre commande sera expédiée sous 5 jours.
 Adresse de livraison :
 {% else %}

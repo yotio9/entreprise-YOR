@@ -21,6 +21,9 @@ def image_source_urls(image_field, external_url=''):
 
         public_base = getattr(settings, 'SUPABASE_STORAGE_PUBLIC_BASE_URL', '').rstrip('/')
         basename = posixpath.basename(name.replace('\\', '/'))
+        storage_key = name.replace('\\', '/').lstrip('/')
+        if public_base and storage_key:
+            add(f'{public_base}/{quote(storage_key, safe="/")}')
         if public_base and basename:
             add(f'{public_base}/{quote(basename, safe="")}')
 
