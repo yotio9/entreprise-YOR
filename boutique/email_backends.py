@@ -1,6 +1,7 @@
 import base64
 import json
 import logging
+import re
 from email.utils import parseaddr
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -12,6 +13,31 @@ from django.core.mail.backends.base import BaseEmailBackend
 logger = logging.getLogger(__name__)
 
 BREVO_EMAIL_API_URL = 'https://api.brevo.com/v3/smtp/email'
+
+
+def _brevo_error_description(error):
+    details = []
+    try:
+        response_data = json.loads(error.read().decode('utf-8'))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        response_data = {}
+
+    if isinstance(response_data, dict):
+        code = response_data.get('code')
+        message = response_data.get('message')
+        if code:
+            details.append(f'code={code}')
+        if message:
+            safe_message = ' '.join(str(message).split())
+            safe_message = re.sub(
+                r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}',
+                '[email redacted]',
+                safe_message,
+            )
+            details.append(f'message={safe_message}')
+
+    suffix = f"; {'; '.join(details)}" if details else ''
+    return f'Brevo API rejected the email with HTTP status {error.code}{suffix}.'
 
 
 def _address_payload(address):
@@ -115,8 +141,6 @@ class BrevoEmailBackend(BaseEmailBackend):
                         f'Brevo API returned unexpected HTTP status {response.status}.'
                     )
         except HTTPError as error:
-            raise RuntimeError(
-                f'Brevo API rejected the email with HTTP status {error.code}.'
-            ) from error
+            raise RuntimeError(_brevo_error_description(error)) from error
         except (URLError, TimeoutError, OSError) as error:
             raise RuntimeError('Could not connect to the Brevo email API over HTTPS.') from error

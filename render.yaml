@@ -23,7 +23,7 @@ services:
       - key: BREVO_API_KEY
         sync: false
       - key: DEFAULT_FROM_EMAIL
-        sync: false
+        value: "Yorwani <yorwani397@gmail.com>"
       - key: ORDER_NOTIFICATION_EMAIL
         value: yorwani397@gmail.com
       - key: NEXT_PUBLIC_SUPABASE_URL

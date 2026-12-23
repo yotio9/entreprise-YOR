@@ -85,10 +85,17 @@ class BrevoEmailBackendTests(SimpleTestCase):
         self.assertNotIn('textContent', payload)
 
         mock_urlopen.side_effect = HTTPError(
-            BREVO_EMAIL_API_URL, 401, 'Unauthorized', {}, None
+            BREVO_EMAIL_API_URL,
+            400,
+            'Bad Request',
+            {},
+            BytesIO(b'{"code":"invalid_parameter","message":"Sender email is invalid: test@example.com"}'),
         )
-        with self.assertRaisesRegex(RuntimeError, 'HTTP status 401'):
+        with self.assertRaisesRegex(RuntimeError, 'HTTP status 400') as error:
             BrevoEmailBackend().send_messages([message])
+        self.assertIn('invalid_parameter', str(error.exception))
+        self.assertIn('[email redacted]', str(error.exception))
+        self.assertNotIn('test@example.com', str(error.exception))
 
 
 class ImageSourceTests(SimpleTestCase):
