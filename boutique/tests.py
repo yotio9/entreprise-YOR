@@ -7,11 +7,13 @@ from decimal import Decimal
 from io import BytesIO
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from urllib.error import HTTPError
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core import mail
+from django.core.mail import EmailMessage, EmailMultiAlternatives
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -19,11 +21,74 @@ from django.utils import timezone
 from PIL import Image
 
 from .forms import ProductForm, RegistrationForm
+from .email_backends import BrevoEmailBackend, BREVO_EMAIL_API_URL
 from .image_sources import image_source_urls
 from .models import Category, Coupon, Favorite, Order, OrderItem, Product, ReturnRequest, Review
 from .wave import create_checkout_session, create_merchant_payment_link
 
 User = get_user_model()
+
+
+class BrevoEmailBackendTests(SimpleTestCase):
+    @override_settings(
+        BREVO_API_KEY='test-api-key',
+        DEFAULT_FROM_EMAIL='Yorwani <sender@example.test>',
+        EMAIL_TIMEOUT=4,
+    )
+    @patch('boutique.email_backends.urlopen')
+    def test_sends_plain_email_through_brevo_https_api(self, mock_urlopen):
+        response = MagicMock()
+        response.__enter__.return_value.status = 201
+        mock_urlopen.return_value = response
+        message = EmailMessage(
+            subject='Commande reçue',
+            body='Votre commande est enregistrée.\nMerci.',
+            from_email=None,
+            to=['Client test <client@example.test>'],
+            reply_to=['Service client <support@example.test>'],
+        )
+
+        sent = BrevoEmailBackend().send_messages([message])
+
+        self.assertEqual(sent, 1)
+        request = mock_urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, BREVO_EMAIL_API_URL)
+        self.assertEqual(request.get_header('Api-key'), 'test-api-key')
+        payload = json.loads(request.data.decode('utf-8'))
+        self.assertEqual(payload['sender'], {'email': 'sender@example.test', 'name': 'Yorwani'})
+        self.assertEqual(payload['to'], [{'email': 'client@example.test', 'name': 'Client test'}])
+        self.assertEqual(payload['textContent'], 'Votre commande est enregistrée.\nMerci.')
+        self.assertNotIn('htmlContent', payload)
+        self.assertEqual(
+            payload['replyTo'],
+            {'email': 'support@example.test', 'name': 'Service client'},
+        )
+        self.assertEqual(mock_urlopen.call_args.kwargs['timeout'], 4)
+
+    @override_settings(BREVO_API_KEY='test-api-key', DEFAULT_FROM_EMAIL='sender@example.test')
+    @patch('boutique.email_backends.urlopen')
+    def test_sends_html_alternative_and_reports_brevo_http_errors(self, mock_urlopen):
+        response = MagicMock()
+        response.__enter__.return_value.status = 201
+        mock_urlopen.return_value = response
+        message = EmailMultiAlternatives(
+            subject='Message HTML',
+            body='Texte de secours',
+            from_email=None,
+            to=['client@example.test'],
+        )
+        message.attach_alternative('<p>Bonjour</p>', 'text/html')
+
+        self.assertEqual(BrevoEmailBackend().send_messages([message]), 1)
+        payload = json.loads(mock_urlopen.call_args.args[0].data.decode('utf-8'))
+        self.assertEqual(payload['htmlContent'], '<p>Bonjour</p>')
+        self.assertNotIn('textContent', payload)
+
+        mock_urlopen.side_effect = HTTPError(
+            BREVO_EMAIL_API_URL, 401, 'Unauthorized', {}, None
+        )
+        with self.assertRaisesRegex(RuntimeError, 'HTTP status 401'):
+            BrevoEmailBackend().send_messages([message])
 
 
 class ImageSourceTests(SimpleTestCase):

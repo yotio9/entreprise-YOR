@@ -229,10 +229,13 @@ WAVE_SITE_URL = os.environ.get('WAVE_SITE_URL', '').rstrip('/')
 BRAND_LOGO_URL = os.environ.get('BRAND_LOGO_URL', '')
 
 EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND') or (
-    'django.core.mail.backends.smtp.EmailBackend'
+    'boutique.email_backends.BrevoEmailBackend'
+    if os.environ.get('BREVO_API_KEY')
+    else 'django.core.mail.backends.smtp.EmailBackend'
     if not DEBUG or os.environ.get('EMAIL_HOST')
     else 'django.core.mail.backends.console.EmailBackend'
 )
+BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '').strip()
 EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp-relay.brevo.com')
 EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
 EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', '1') == '1'
@@ -241,6 +244,9 @@ EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
 EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '10'))
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL') or EMAIL_HOST_USER or 'Yorwani <boutique@yorwani.com>'
 ORDER_NOTIFICATION_EMAIL = os.environ.get('ORDER_NOTIFICATION_EMAIL', 'yorwani397@gmail.com')
+
+if EMAIL_BACKEND == 'boutique.email_backends.BrevoEmailBackend' and not BREVO_API_KEY:
+    raise ImproperlyConfigured('BREVO_API_KEY is required when using the Brevo API email backend.')
 
 JUMIA_AGENT_ENABLED = os.environ.get('JUMIA_AGENT_ENABLED', '0') == '1'
 JUMIA_AGENT_MODE = os.environ.get('JUMIA_AGENT_MODE', 'simulation').strip().lower()

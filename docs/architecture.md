@@ -33,6 +33,8 @@ Le `startCommand` Render exécute `python manage.py migrate --noinput` avant Gun
 
 Le Blueprint déclare `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_STORAGE_REGION`, `SUPABASE_S3_ACCESS_KEY_ID` et `SUPABASE_S3_SECRET_ACCESS_KEY`. Les deux clés sont `sync:false`. Le Blueprint versionné indique le bucket `Yorwani-media` et la région `eu-west-3`. Cela confirme l'intention de configurer Supabase Storage, mais pas que les variables secrètes sont correctement renseignées dans Render.
 
+Les e-mails transactionnels de Render sont envoyés via l'API HTTPS Brevo avec `boutique.email_backends.BrevoEmailBackend`; `BREVO_API_KEY` doit être configurée comme secret Render. Le SMTP reste disponible pour les environnements locaux. Ne jamais confondre la clé API Brevo avec une clé SMTP.
+
 Les clés S3 doivent rester côté serveur. Ne pas les exposer au navigateur ni au dépôt. Les champs d'image sont `Product.image`, `ProductImage.image` et `Category.image`; certains modèles autorisent aussi des URL externes. Utiliser le stockage Django configuré plutôt qu'un accès S3 codé en dur.
 
 ## Modèles et relations
