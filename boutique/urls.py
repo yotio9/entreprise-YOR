@@ -8,6 +8,7 @@ urlpatterns = [
 	path('favoris/', views.favorite_list, name='favoris'),
 	path('favoris/<int:product_id>/basculer/', views.toggle_favorite, name='favori_basculer'),
 	path('article/<slug:slug>/', views.product_detail, name='produit'),
+	path('article/<slug:slug>/personnaliser/', views.personalize_product, name='article_personnaliser'),
 	path('article/<slug:slug>/avis/', views.submit_review, name='avis_ajouter'),
 	path('panier/', views.cart_detail, name='panier'),
 	path('panier/code-promo/', views.apply_coupon, name='code_promo_appliquer'),

@@ -404,15 +404,30 @@ class StorefrontTests(TestCase):
         self.assertContains(sign_response, 'Robe du Lion')
         self.assertNotContains(sign_response, 'Robe du Bélier')
 
-    def test_horosco_product_requires_and_preserves_personalization(self):
+    def test_horosco_personalization_is_optional_and_has_its_own_page(self):
         horosco = Category.objects.create(name='Horosco')
         self.product.category = horosco
         self.product.zodiac_sign = Product.ZodiacSign.LEO
+        self.product.color = 'Bleu nuit et or'
         self.product.save()
 
         detail = self.client.get(reverse('produit', args=[self.product.slug]))
-        self.assertContains(detail, 'Personnaliser votre pièce')
+        self.assertContains(detail, 'Personnaliser cette pièce (facultatif)')
         self.assertContains(detail, 'Inspiré du signe')
+        self.assertNotContains(detail, 'name="personalized_sign"')
+
+        personalization_page = self.client.get(
+            reverse('article_personnaliser', args=[self.product.slug])
+        )
+        self.assertContains(personalization_page, 'Votre taille')
+        self.assertContains(personalization_page, 'Votre signe astrologique')
+
+        standard_add_response = self.client.post(reverse('panier_ajouter'), {
+            'product_id': self.product.pk,
+            'size': 'S',
+            'quantity': '1',
+        })
+        self.assertEqual(standard_add_response.status_code, 200)
 
         invalid_response = self.client.post(reverse('panier_ajouter'), {
             'product_id': self.product.pk,
@@ -445,8 +460,14 @@ class StorefrontTests(TestCase):
         horosco = Category.objects.create(name='Horosco')
         self.product.category = horosco
         self.product.zodiac_sign = Product.ZodiacSign.LEO
+        self.product.color = 'Bleu nuit et or'
         self.product.save()
         self.client.force_login(self.customer)
+
+        personalization_page = self.client.get(
+            reverse('article_personnaliser', args=[self.product.slug])
+        )
+        self.assertContains(personalization_page, 'Bleu nuit et or')
 
         response = self.client.post(reverse('panier_ajouter'), {
             'product_id': self.product.pk,
@@ -467,6 +488,8 @@ class StorefrontTests(TestCase):
         order = Order.objects.get(user=self.customer)
         item = order.items.get()
         self.assertEqual(item.personalization, {
+            'product_sign_label': 'Lion',
+            'product_color': 'Bleu nuit et or',
             'sign': Product.ZodiacSign.PISCES,
             'sign_label': 'Poissons',
             'color_primary': '#c9a45c',
@@ -474,8 +497,52 @@ class StorefrontTests(TestCase):
         })
         self.assertEqual(checkout_response.status_code, 302)
         self.assertContains(self.client.get(reverse('commande_detail', args=[order.reference])), 'Poissons')
-        self.assertIn('couleurs : #c9a45c et #11110f', mail.outbox[0].body)
-        self.assertIn('couleurs : #c9a45c et #11110f', mail.outbox[1].body)
+        self.assertIn('modèle : signe Lion ; couleur(s) Bleu nuit et or', mail.outbox[0].body)
+        self.assertIn('modèle : signe Lion ; couleur(s) Bleu nuit et or', mail.outbox[1].body)
+        self.assertIn(
+            'personnalisation demandée : signe Poissons ; couleurs #c9a45c et #11110f',
+            mail.outbox[0].body,
+        )
+        self.assertIn(
+            'personnalisation demandée : signe Poissons ; couleurs #c9a45c et #11110f',
+            mail.outbox[1].body,
+        )
+
+    @override_settings(
+        EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+        ORDER_NOTIFICATION_EMAIL='owner@example.com',
+    )
+    def test_default_horosco_product_details_are_in_order_emails_without_customization(self):
+        horosco = Category.objects.create(name='Horosco')
+        self.product.category = horosco
+        self.product.zodiac_sign = Product.ZodiacSign.LEO
+        self.product.color = 'Ivoire et bronze'
+        self.product.save()
+        self.client.force_login(self.customer)
+
+        add_response = self.client.post(reverse('panier_ajouter'), {
+            'product_id': self.product.pk,
+            'size': 'M',
+            'quantity': '1',
+        })
+        self.assertEqual(add_response.status_code, 200)
+
+        response = self.client.post(reverse('commande'), {
+            'phone': '0712345678',
+            'address': 'Rue des Jardins',
+            'city': 'Cocody, Abidjan',
+            'payment_method': Order.PaymentMethod.CASH_ON_DELIVERY,
+        })
+
+        self.assertEqual(response.status_code, 302)
+        order = Order.objects.get(user=self.customer)
+        self.assertEqual(order.items.get().personalization, {
+            'product_sign_label': 'Lion',
+            'product_color': 'Ivoire et bronze',
+        })
+        self.assertIn('modèle : signe Lion ; couleur(s) Ivoire et bronze', mail.outbox[0].body)
+        self.assertIn('modèle : signe Lion ; couleur(s) Ivoire et bronze', mail.outbox[1].body)
+        self.assertNotIn('personnalisation demandée', mail.outbox[0].body)
 
     def test_owner_dashboard_renders(self):
         self.client.force_login(self.admin)

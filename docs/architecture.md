@@ -48,7 +48,7 @@ Définis dans `boutique/models.py` :
 | `Product` | Produit avec catégorie, prix, tailles, stock, état actif/mis en avant, image principale et champs d'image externe. |
 | `ProductImage` | Galerie liée à `Product`, avec image, URL éventuelle, texte alternatif et position. |
 | `Order` | Commande liée à `User`; informations de livraison, montants, statuts commande/paiement, expédition et coupon éventuel. |
-| `OrderItem` | Ligne liée à une commande et éventuellement à un produit; garde des instantanés du nom et du prix, la taille, les personnalisations et la quantité. |
+| `OrderItem` | Ligne liée à une commande et éventuellement à un produit; garde des instantanés du nom et du prix, la taille, les données zodiacales/couleur du modèle et la personnalisation facultative demandée par le client. |
 | `Favorite` | Association utilisateur-produit avec unicité de la paire. |
 | `Review` | Avis utilisateur-produit avec note et approbation; paire unique. |
 | `Coupon` | Code de réduction, valeur, période et limites d'utilisation. |

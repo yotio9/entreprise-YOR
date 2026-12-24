@@ -202,6 +202,16 @@ def product_detail(request, slug):
 	})
 
 
+def personalize_product(request, slug):
+	product = get_object_or_404(Product, slug=slug, is_active=True)
+	if not _is_horosco_category(product.category):
+		return redirect('produit', slug=slug)
+	return render(request, 'boutique/product_personalize.html', {
+		'product': product,
+		'zodiac_signs': Product.ZodiacSign.choices,
+	})
+
+
 @login_required
 @require_POST
 def toggle_favorite(request, product_id):
@@ -341,16 +351,17 @@ def add_to_cart(request):
 		personalized_sign = request.POST.get('personalized_sign', '').strip().lower()
 		color_primary = request.POST.get('color_primary', '').strip().lower()
 		color_secondary = request.POST.get('color_secondary', '').strip().lower()
-		if personalized_sign not in {value for value, _ in Product.ZodiacSign.choices}:
-			return JsonResponse({'error': 'Choisissez votre signe astrologique.'}, status=400)
-		if not COLOR_HEX_PATTERN.fullmatch(color_primary) or not COLOR_HEX_PATTERN.fullmatch(color_secondary):
-			return JsonResponse({'error': 'Choisissez deux couleurs valides pour votre personnalisation.'}, status=400)
-		personalization = {
-			'sign': personalized_sign,
-			'sign_label': dict(Product.ZodiacSign.choices)[personalized_sign],
-			'color_primary': color_primary,
-			'color_secondary': color_secondary,
-		}
+		if personalized_sign or color_primary or color_secondary:
+			if personalized_sign not in {value for value, _ in Product.ZodiacSign.choices}:
+				return JsonResponse({'error': 'Choisissez votre signe astrologique.'}, status=400)
+			if not COLOR_HEX_PATTERN.fullmatch(color_primary) or not COLOR_HEX_PATTERN.fullmatch(color_secondary):
+				return JsonResponse({'error': 'Choisissez deux couleurs valides pour votre personnalisation.'}, status=400)
+			personalization = {
+				'sign': personalized_sign,
+				'sign_label': dict(Product.ZodiacSign.choices)[personalized_sign],
+				'color_primary': color_primary,
+				'color_secondary': color_secondary,
+			}
 	key = f'{product.pk}:{size}'
 	if personalization:
 		key = f'{key}:{personalization["sign"]}:{personalization["color_primary"]}:{personalization["color_secondary"]}'
@@ -478,12 +489,17 @@ def checkout(request):
 			)
 			for line in lines:
 				product = current_products[line['product'].pk]
+				personalization = dict(line['personalization'])
+				if product.zodiac_sign:
+					personalization['product_sign_label'] = product.get_zodiac_sign_display()
+				if product.color:
+					personalization['product_color'] = product.color
 				OrderItem.objects.create(
 					order=order,
 					product=product,
 					product_name=product.name,
 					size=line['size'],
-					personalization=line['personalization'],
+					personalization=personalization,
 					quantity=line['quantity'],
 					unit_price=product.price,
 				)
