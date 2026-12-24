@@ -12,6 +12,103 @@
   margin-top: 0;
 }
 
+.header-icon {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.account-name,
+.favorites-shortcut,
+.bag-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.account-name span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contact-menu summary {
+  font: inherit;
+}
+
+.favorites-icon {
+  width: 17px;
+  height: 17px;
+  fill: none;
+}
+
+.favorites-shortcut:hover .favorites-icon {
+  fill: currentColor;
+}
+
+.site-header .bag-link {
+  gap: 5px;
+  font-size: 14px;
+}
+
+.bag-icon {
+  width: 17px;
+  height: 17px;
+}
+
+.contact-menu {
+  position: relative;
+}
+
+.contact-menu summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.contact-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.contact-menu summary:hover {
+  color: #9c7b37;
+}
+
+.contact-menu-panel {
+  position: absolute;
+  z-index: 8;
+  top: calc(100% + 15px);
+  right: 0;
+  display: grid;
+  min-width: 245px;
+  gap: 0;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: 0 12px 30px rgb(17 17 15 / 12%);
+}
+
+.contact-menu-panel a {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.contact-menu-panel a:last-child {
+  border-bottom: 0;
+}
+
+.contact-menu-panel a:hover {
+  color: #9c7b37;
+}
+
 .admin-logout button {
   width: 100%;
   padding: 11px 10px;
@@ -28,6 +125,10 @@
 }
 
 @media (max-width: 850px) {
+  .announcement {
+    display: none;
+  }
+
   body.mobile-menu-open {
     overflow: hidden;
   }
@@ -87,14 +188,43 @@
     grid-column: 3;
     grid-row: 1;
     justify-self: end;
-    gap: 12px;
+    gap: 8px;
   }
 
   .site-header .account-name,
-  .site-header .favorites-shortcut,
   .site-header .admin-shortcut,
-  .site-header .header-actions > .account-link {
+  .site-header .header-actions > .account-link:not(.favorites-shortcut) {
     display: none;
+  }
+
+  .site-header .favorites-shortcut {
+    display: inline-flex;
+    width: 28px;
+    height: 36px;
+    justify-content: center;
+  }
+
+  .site-header .favorites-shortcut span,
+  .site-header .bag-label {
+    display: none;
+  }
+
+  .site-header .favorites-icon,
+  .site-header .bag-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .site-header .bag-link {
+    gap: 4px;
+    padding-bottom: 0;
+    border-bottom: 0;
+    font-size: 12px;
+  }
+
+  .site-header .bag-link #cart-count {
+    margin-left: 0;
+    font-size: 11px;
   }
 
   .house-link {
@@ -221,6 +351,10 @@
     font-weight: 600;
     text-align: left;
     cursor: pointer;
+  }
+
+  .mobile-navigation-panel .mobile-navigation-heading:not(:first-child) {
+    padding-top: 4px;
   }
 
   .admin-sidebar {

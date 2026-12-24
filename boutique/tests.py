@@ -23,7 +23,18 @@ from PIL import Image
 from .forms import ProductForm, RegistrationForm
 from .email_backends import BrevoEmailBackend, BREVO_EMAIL_API_URL
 from .image_sources import image_source_urls
-from .models import Category, Coupon, Favorite, Order, OrderItem, Product, ReturnRequest, Review
+from .models import (
+    Category,
+    Coupon,
+    Favorite,
+    Order,
+    OrderChangeBatch,
+    OrderChangeLog,
+    OrderItem,
+    Product,
+    ReturnRequest,
+    Review,
+)
 from .wave import create_checkout_session, create_merchant_payment_link
 
 User = get_user_model()
@@ -216,6 +227,9 @@ class HeaderNavigationTests(SimpleTestCase):
         self.assertIn('aria-controls="mobile-navigation"', html)
         self.assertIn('href="/collection/?categorie=femme"', html)
         self.assertIn('Mon espace', html)
+        self.assertIn('class="header-icon account-icon"', html)
+        self.assertIn('class="header-icon favorites-icon"', html)
+        self.assertIn('class="header-icon bag-icon"', html)
         self.assertNotIn('Se déconnecter', html)
 
     def test_admin_menu_has_dashboard_sections_and_logout(self):
@@ -238,6 +252,26 @@ class HeaderNavigationTests(SimpleTestCase):
         self.assertIn('Collections', html)
         self.assertIn('action="/deconnexion/"', html)
         self.assertIn('Espace Maison', html)
+
+    def test_header_contact_menu_has_company_whatsapp_and_email(self):
+        user = SimpleNamespace(
+            is_authenticated=False,
+            is_superuser=False,
+            email='',
+            get_full_name=lambda: '',
+        )
+
+        html = render_to_string('boutique/base.html', {
+            'user': user,
+            'cart_count': 0,
+            'BRAND_LOGO_URL': '',
+            'navigation_categories': [],
+        })
+
+        self.assertIn('<summary>Nous contacter</summary>', html)
+        self.assertIn('https://wa.me/225718286188', html)
+        self.assertIn('0718286188', html)
+        self.assertIn('mailto:yorwani397@gmail.com', html)
 
 
 class StorefrontTests(TestCase):
@@ -655,6 +689,130 @@ class StorefrontTests(TestCase):
         self.assertContains(detail_response, 'ADRESSE DE RÉSIDENCE / LIVRAISON')
         self.assertContains(detail_response, 'Rue des Jardins, Riviera 3')
         self.assertContains(detail_response, 'Cocody, Abidjan')
+
+    def test_admin_order_deletion_preview_is_read_only(self):
+        coupon = Coupon.objects.create(code='TEST10', discount_value='10')
+        coupon.uses_count = 2
+        coupon.save(update_fields=['uses_count'])
+        self.customer.loyalty_points = 20
+        self.customer.save(update_fields=['loyalty_points'])
+        order = Order.objects.create(
+            user=self.customer,
+            customer_name='Awa Diallo',
+            customer_email=self.customer.email,
+            phone='0712345678',
+            address='Rue des Jardins',
+            city='Cocody, Abidjan',
+            subtotal='50000.00',
+            coupon=coupon,
+            loyalty_points_used=5,
+            loyalty_points_awarded=10,
+        )
+        OrderItem.objects.create(
+            order=order,
+            product=self.product,
+            product_name=self.product.name,
+            quantity=2,
+            unit_price='25000.00',
+        )
+        OrderItem.objects.create(
+            order=order,
+            product=self.product,
+            product_name=self.product.name,
+            quantity=1,
+            unit_price='25000.00',
+        )
+        self.client.force_login(self.admin)
+
+        preview = self.client.get(reverse('admin_commande_supprimer', args=[order.reference]))
+
+        self.assertEqual(preview.status_code, 200)
+        self.assertContains(preview, '4 → 7')
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 4)
+        self.assertTrue(Order.objects.filter(pk=order.pk).exists())
+
+    def test_admin_deletion_restores_stock_but_not_coupon_uses_or_loyalty_points(self):
+        coupon = Coupon.objects.create(code='TEST20', discount_value='20', uses_count=3)
+        self.customer.loyalty_points = 20
+        self.customer.save(update_fields=['loyalty_points'])
+        order = Order.objects.create(
+            user=self.customer,
+            customer_name='Awa Diallo',
+            customer_email=self.customer.email,
+            phone='0712345678',
+            address='Rue des Jardins',
+            city='Cocody, Abidjan',
+            subtotal='25000.00',
+            coupon=coupon,
+            loyalty_points_used=5,
+            loyalty_points_awarded=10,
+        )
+        OrderItem.objects.create(
+            order=order,
+            product=self.product,
+            product_name=self.product.name,
+            quantity=2,
+            unit_price='25000.00',
+        )
+        return_request = ReturnRequest.objects.create(order=order, reason='Commande de test')
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse('admin_commande_supprimer', args=[order.reference]),
+        )
+
+        self.assertRedirects(response, reverse('admin_commandes'))
+        self.product.refresh_from_db()
+        coupon.refresh_from_db()
+        self.customer.refresh_from_db()
+        self.assertEqual(self.product.stock, 6)
+        self.assertEqual(coupon.uses_count, 3)
+        self.assertEqual(self.customer.loyalty_points, 20)
+        self.assertFalse(Order.objects.filter(pk=order.pk).exists())
+        self.assertFalse(ReturnRequest.objects.filter(pk=return_request.pk).exists())
+
+    def test_admin_cannot_delete_order_with_protected_audit_history(self):
+        order = Order.objects.create(
+            user=self.customer,
+            customer_name='Awa Diallo',
+            customer_email=self.customer.email,
+            phone='0712345678',
+            address='Rue des Jardins',
+            city='Cocody, Abidjan',
+            subtotal='25000.00',
+        )
+        OrderItem.objects.create(
+            order=order,
+            product=self.product,
+            product_name=self.product.name,
+            quantity=2,
+            unit_price='25000.00',
+        )
+        batch = OrderChangeBatch.objects.create(
+            fingerprint='a' * 64,
+            operation='update',
+        )
+        OrderChangeLog.objects.create(
+            batch=batch,
+            order=order,
+            reference_snapshot=order.reference,
+        )
+        self.client.force_login(self.admin)
+
+        preview = self.client.get(reverse('admin_commande_supprimer', args=[order.reference]))
+
+        self.assertContains(preview, 'historique d’audit')
+        self.assertNotContains(preview, 'name="confirm_reference"')
+
+        response = self.client.post(
+            reverse('admin_commande_supprimer', args=[order.reference]),
+        )
+
+        self.assertRedirects(response, reverse('admin_commande_detail', args=[order.reference]))
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 4)
+        self.assertTrue(Order.objects.filter(pk=order.pk).exists())
 
     @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
     def test_admin_can_send_wave_generated_payment_link_to_customer(self):

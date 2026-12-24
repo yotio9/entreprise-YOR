@@ -70,7 +70,7 @@ Pour le paiement marchand Wave manuel, `WAVE_PAYMENT_LINK_BASE` contient le lien
 
 ## Opérations et outils actuels
 
-Le dashboard propriétaire gère produits, collections, images, coupons, avis, retours, commandes, expédition et paiements. L'admin Django personnalisé enregistre notamment utilisateurs, produits avec galerie, catégories, commandes, coupons, avis, retours et tâches Jumia; les tâches Jumia y sont en lecture seule.
+Le dashboard propriétaire gère produits, collections, images, coupons, avis, retours, commandes, expédition et paiements. La suppression d'une commande y demande un aperçu, puis une confirmation par bouton; les stocks des produits existants sont restaurés dans la même transaction, mais ni coupons ni points fidélité ne sont recrédités. Une demande de retour liée est supprimée en cascade. Les commandes ayant un journal d'audit ou une tâche Jumia protégée ne sont pas supprimables. L'admin Django personnalisé enregistre notamment utilisateurs, produits avec galerie, catégories, commandes, coupons, avis, retours et tâches Jumia; les tâches Jumia y sont en lecture seule.
 
 Commandes dans `boutique/management/commands/` :
 

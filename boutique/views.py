@@ -14,8 +14,9 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model, login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.db.models import Avg, Count, Q, Sum
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -972,6 +973,87 @@ def admin_order_detail(request, reference):
 	if order.payment_method == Order.PaymentMethod.CASH_ON_DELIVERY:
 		return render(request, 'boutique/admin_order_delivery_detail.html', context)
 	return render(request, 'boutique/admin_order_detail.html', context)
+
+
+@admin_required
+def admin_order_delete(request, reference):
+	if request.method not in ('GET', 'POST'):
+		return HttpResponseNotAllowed(['GET', 'POST'])
+
+	if request.method == 'POST':
+		try:
+			with transaction.atomic():
+				order = get_object_or_404(
+					Order.objects.select_for_update(),
+					reference=reference,
+				)
+				items = list(OrderItem.objects.select_for_update().filter(order=order))
+				product_ids = {item.product_id for item in items if item.product_id}
+				products = {
+					product.pk: product
+					for product in Product.objects.select_for_update().filter(pk__in=product_ids)
+				}
+				for item in items:
+					product = products.get(item.product_id)
+					if product:
+						product.stock += item.quantity
+						product.save(update_fields=['stock', 'updated_at'])
+				order.delete()
+		except ProtectedError:
+			messages.error(
+				request,
+				'Cette commande est liée à un historique protégé et ne peut pas être supprimée.',
+			)
+			return redirect('admin_commande_detail', reference=reference)
+
+		messages.success(
+			request,
+			f'La commande {reference} a été supprimée et le stock des produits encore présents restauré. '
+			'Les points fidélité et utilisations de coupon ne sont pas recrédités.',
+		)
+		return redirect('admin_commandes')
+
+	order = get_object_or_404(
+		Order.objects.prefetch_related('items__product'),
+		reference=reference,
+	)
+	restoration_by_product = {}
+	for item in order.items.all():
+		if item.product_id:
+			entry = restoration_by_product.setdefault(item.product_id, {
+				'name': item.product.name,
+				'current_stock': item.product.stock,
+				'quantity': 0,
+			})
+			entry['quantity'] += item.quantity
+		else:
+			restoration_by_product[item.pk] = {
+				'name': item.product_name,
+				'current_stock': None,
+				'quantity': 0,
+			}
+	stock_restorations = [
+		{
+			'name': entry['name'],
+			'current_stock': entry['current_stock'],
+			'quantity': entry['quantity'],
+			'restored_stock': (
+				entry['current_stock'] + entry['quantity']
+				if entry['current_stock'] is not None
+				else None
+			),
+		}
+		for entry in restoration_by_product.values()
+	]
+	context = {
+		'order': order,
+		'stock_restorations': stock_restorations,
+		'has_protected_history': (
+			order.change_logs.exists()
+			or order.items.filter(jumia_task__isnull=False).exists()
+		),
+	}
+	return render(request, 'boutique/admin_order_delete.html', context)
 
 
 @admin_required

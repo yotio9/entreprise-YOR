@@ -48,6 +48,7 @@ urlpatterns = [
 	path('maison/articles/<int:product_id>/supprimer/', views.product_delete, name='admin_article_supprimer'),
 	path('maison/images/<int:image_id>/supprimer/', views.product_image_delete, name='admin_image_supprimer'),
 	path('maison/commandes/', views.admin_orders, name='admin_commandes'),
+	path('maison/commandes/<str:reference>/supprimer/', views.admin_order_delete, name='admin_commande_supprimer'),
 	path('maison/commandes/<str:reference>/', views.admin_order_detail, name='admin_commande_detail'),
 	path('maison/commandes/<str:reference>/expedition/', views.update_fulfillment, name='admin_expedition'),
 	path('maison/commandes/<str:reference>/lien-wave/', views.send_wave_payment_link, name='admin_lien_wave'),
