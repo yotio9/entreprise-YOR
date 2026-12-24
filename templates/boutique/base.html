@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'boutique/css/site.css' %}">
+  <link rel="stylesheet" href="{% static 'boutique/css/mobile-navigation.css' %}">
   <link rel="stylesheet" href="{% static 'boutique/css/account.css' %}">
   <link rel="stylesheet" href="{% static 'boutique/css/payment.css' %}">
   <link rel="stylesheet" href="{% static 'boutique/css/readability.css' %}">
@@ -25,6 +26,9 @@
 <body>
   <div class="announcement">La nouvelle collection est arrivée <span>·</span> Livraison à Abidjan</div>
   <header class="site-header">
+    <button class="mobile-menu-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="mobile-navigation">
+      <span></span><span></span><span></span>
+    </button>
     <a class="brand" href="{% url 'accueil' %}" aria-label="Yorwani, accueil">
       <img src="{% if BRAND_LOGO_URL %}{{ BRAND_LOGO_URL }}{% else %}{% static 'boutique/img/logo-nom-transparent.png' %}{% endif %}" alt="Yorwani">
     </a>
@@ -36,12 +40,48 @@
       {% if user.is_authenticated %}
         <a class="account-link account-name" href="{% if user.is_superuser %}{% url 'dashboard' %}{% else %}{% url 'espace_client' %}{% endif %}">{{ user.get_full_name|default:user.email }}</a>
         <a class="account-link favorites-shortcut" href="{% url 'favoris' %}">Favoris</a>
-        <form method="post" action="{% url 'deconnexion' %}" class="header-logout-form">{% csrf_token %}<button class="account-link header-logout-button" type="submit">Déconnexion</button></form>
-        {% if user.is_superuser %}<a class="account-link admin-shortcut" href="{% url 'dashboard' %}">Maison</a>{% endif %}
       {% else %}<a class="account-link" href="{% url 'connexion' %}">Connexion</a>{% endif %}
+      <a class="house-link" href="{% if user.is_authenticated and user.is_superuser %}{% url 'dashboard' %}{% elif user.is_authenticated %}{% url 'espace_client' %}{% else %}{% url 'connexion' %}{% endif %}" aria-label="{% if user.is_authenticated and user.is_superuser %}Espace Maison{% elif user.is_authenticated %}Mon espace{% else %}Connexion{% endif %}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"></path></svg>
+      </a>
       <a class="bag-link" href="{% url 'panier' %}" aria-label="Panier, {{ cart_count }} article(s)">Panier <span id="cart-count">{{ cart_count }}</span></a>
     </div>
   </header>
+  <div class="mobile-navigation" id="mobile-navigation" aria-hidden="true">
+    <button class="mobile-navigation-backdrop" type="button" data-menu-close aria-label="Fermer le menu"></button>
+    <nav class="mobile-navigation-panel" aria-label="Menu mobile">
+      {% if user.is_authenticated and user.is_superuser %}
+        <span class="eyebrow">ESPACE MAISON</span>
+        <a href="{% url 'dashboard' %}">Vue d’ensemble</a>
+        <a href="{% url 'admin_articles' %}">Articles</a>
+        <a href="{% url 'admin_collections' %}">Collections</a>
+        <a href="{% url 'admin_commandes' %}">Commandes</a>
+        <a href="{% url 'admin_comptabilite' %}">Comptabilité</a>
+        <a href="{% url 'admin_codes_promo' %}">Codes promo</a>
+        <a href="{% url 'admin_avis_clients' %}">Avis clients</a>
+        <a href="{% url 'admin_retours' %}">Retours</a>
+        <a class="mobile-navigation-secondary" href="{% url 'accueil' %}">Voir la boutique ↗</a>
+        <form method="post" action="{% url 'deconnexion' %}">{% csrf_token %}<button type="submit">Se déconnecter</button></form>
+      {% else %}
+        <span class="eyebrow">DÉCOUVRIR</span>
+        <a href="{% url 'catalogue' %}">Tous les articles</a>
+        <span class="mobile-navigation-heading">Collections</span>
+        {% for category in navigation_categories %}
+          <a href="{% url 'catalogue' %}?categorie={{ category.slug }}">{{ category.name }}</a>
+        {% empty %}
+          <a href="{% url 'catalogue' %}">La collection</a>
+        {% endfor %}
+        {% if user.is_authenticated %}
+          <span class="mobile-navigation-heading">Mon espace</span>
+          <a href="{% url 'espace_client' %}">Vue d’ensemble</a>
+          <a href="{% url 'historique_commandes' %}">Mes commandes</a>
+          <a href="{% url 'favoris' %}">Mes favoris</a>
+        {% else %}
+          <a class="mobile-navigation-secondary" href="{% url 'connexion' %}">Connexion</a>
+        {% endif %}
+      {% endif %}
+    </nav>
+  </div>
   {% if messages %}<div class="messages">{% for message in messages %}<div class="message {{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}
   <main>{% block content %}{% endblock %}</main>
   <footer class="site-footer" id="maison">
@@ -53,6 +93,7 @@
     <div class="footer-bottom"><span>© {% now "Y" %} Yorwani. Tous droits réservés.</span><span>Fait avec intention, à Abidjan.</span></div>
   </footer>
   <script src="{% static 'boutique/js/site.js' %}" defer></script>
+  <script src="{% static 'boutique/js/mobile-navigation.js' %}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

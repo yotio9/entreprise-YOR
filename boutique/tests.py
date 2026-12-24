@@ -196,24 +196,48 @@ class WaveOrderEmailTemplateTests(SimpleTestCase):
         self.assertIn('vérifierons manuellement la réception du paiement', body)
 
 
-class HeaderLogoutTests(SimpleTestCase):
-    def test_authenticated_customer_has_logout_action_in_header(self):
+class HeaderNavigationTests(SimpleTestCase):
+    def test_customer_menu_shows_active_categories_and_keeps_logout_in_account(self):
         user = SimpleNamespace(
             is_authenticated=True,
             is_superuser=False,
             email='client@example.test',
             get_full_name=lambda: 'Client test',
         )
+        category = SimpleNamespace(name='Femme', slug='femme')
 
         html = render_to_string('boutique/base.html', {
             'user': user,
             'cart_count': 0,
             'BRAND_LOGO_URL': '',
+            'navigation_categories': [category],
         })
 
-        self.assertIn('class="header-logout-form"', html)
+        self.assertIn('aria-controls="mobile-navigation"', html)
+        self.assertIn('href="/collection/?categorie=femme"', html)
+        self.assertIn('Mon espace', html)
+        self.assertNotIn('Se déconnecter', html)
+
+    def test_admin_menu_has_dashboard_sections_and_logout(self):
+        user = SimpleNamespace(
+            is_authenticated=True,
+            is_superuser=True,
+            email='admin@example.test',
+            get_full_name=lambda: 'Admin test',
+        )
+
+        html = render_to_string('boutique/base.html', {
+            'user': user,
+            'cart_count': 0,
+            'BRAND_LOGO_URL': '',
+            'navigation_categories': [],
+        })
+
+        self.assertIn('Vue d’ensemble', html)
+        self.assertIn('Articles', html)
+        self.assertIn('Collections', html)
         self.assertIn('action="/deconnexion/"', html)
-        self.assertIn('Déconnexion</button>', html)
+        self.assertIn('Espace Maison', html)
 
 
 class StorefrontTests(TestCase):
@@ -1015,7 +1039,7 @@ class StorefrontTests(TestCase):
         account_page = self.client.get(reverse('historique_commandes'))
         self.assertContains(account_page, 'Awa Diallo')
         self.assertContains(account_page, 'boutique/css/account.css')
-        self.assertContains(account_page, 'class="header-logout-form"')
+        self.assertNotContains(account_page, 'header-logout-form')
         self.assertContains(account_page, 'class="signout-button"')
 
         response = self.client.post(reverse('deconnexion'))

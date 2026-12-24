@@ -14,6 +14,7 @@
 			<a href="{% url 'admin_retours' %}" class="{% if 'retour' in request.resolver_match.url_name %}active{% endif %}">Retours</a>
 		</nav>
 		<a href="{% url 'accueil' %}" class="admin-back">← Voir la boutique</a>
+		<form method="post" action="{% url 'deconnexion' %}" class="admin-logout">{% csrf_token %}<button type="submit">Se déconnecter</button></form>
 	</aside>
 	<div class="admin-content">
 		{% if messages %}
