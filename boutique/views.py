@@ -17,6 +17,7 @@ from django.db import transaction
 from django.db.models.deletion import ProtectedError
 from django.db.models import Avg, Count, Q, Sum
 from django.http import Http404, HttpResponse, HttpResponseNotAllowed, JsonResponse
+from django.core import signing
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -25,7 +26,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .forms import CategoryForm, CouponForm, EmailAuthenticationForm, FulfillmentForm, ProductForm, RegistrationForm, ReturnAdminForm, ReturnRequestForm, ReviewForm
-from .models import Category, Coupon, Favorite, Order, OrderItem, Product, ProductImage, ReturnRequest, Review
+from .models import Category, Coupon, Favorite, Order, OrderItem, Product, ProductChangeBatch, ProductChangeLog, ProductImage, ReturnRequest, Review
 from .notifications import (
 	send_new_order_notification_email,
 	send_order_received_email,
@@ -40,7 +41,50 @@ from .wave import WaveCheckoutError, create_checkout_session, create_merchant_pa
 logger = logging.getLogger(__name__)
 
 HOROSCO_SLUGS = {'horosco', 'horoscope'}
-COLOR_HEX_PATTERN = re.compile(r'^#[0-9a-fA-F]{6}$')
+HOROSCO_SIZE_CHOICES = ('XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL')
+HOROSCO_COLOR_CHOICES = (
+	('Noir', '#191919'),
+	('Blanc', '#f5f2e9'),
+	('Rouge', '#b83b3b'),
+	('Bleu', '#3467a5'),
+	('Vert', '#3f7652'),
+	('Jaune', '#e6c64a'),
+	('Rose', '#d988a5'),
+	('Violet', '#8063a6'),
+	('Gray', '#858585'),
+	('Marron', '#79523b'),
+	('Kaki', '#78845b'),
+	('Or', '#c9a45c'),
+	('Orange', '#e88736'),
+	('Orange brûlé', '#b95d24'),
+	('Pêche', '#f2b38d'),
+	('Terracotta', '#bd7057'),
+	('Corail', '#e87970'),
+	('Bordeaux', '#702d3c'),
+	('Bleu ciel', '#8ec5e8'),
+	('Bleu pastel', '#b7d5e8'),
+	('Bleu roi', '#3155a6'),
+	('Bleu marine', '#20334f'),
+	('Indigo', '#4b4b8f'),
+	('Turquoise', '#48b7ad'),
+	('Vert menthe', '#9bcbb1'),
+	('Vert sauge', '#9ba88b'),
+	('Vert olive', '#737b42'),
+	('Vert émeraude', '#16866a'),
+	('Vert forêt', '#315844'),
+	('Vert anis', '#b5c94a'),
+	('Rose poudré', '#d8a0a5'),
+	('Fuchsia', '#c04485'),
+	('Lavande', '#b3a1d2'),
+	('Lilas', '#c7a8d8'),
+	('Prune', '#704568'),
+	('Beige', '#d8c3a5'),
+	('Crème', '#f0e5cb'),
+	('Gris clair', '#c6c7c5'),
+	('Anthracite', '#45484b'),
+	('Cuivre', '#ad6948'),
+	('Argent', '#b9bec4'),
+)
 
 
 def _is_horosco_category(category):
@@ -199,6 +243,7 @@ def product_detail(request, slug):
 		'favorite_ids': favorite_ids,
 		'is_horosco': is_horosco,
 		'zodiac_signs': Product.ZodiacSign.choices,
+		'product_sizes': HOROSCO_SIZE_CHOICES if is_horosco else product.sizes,
 	})
 
 
@@ -209,6 +254,11 @@ def personalize_product(request, slug):
 	return render(request, 'boutique/product_personalize.html', {
 		'product': product,
 		'zodiac_signs': Product.ZodiacSign.choices,
+		'personalization_sizes': HOROSCO_SIZE_CHOICES,
+		'personalization_colors': [
+			{'name': name, 'hex': color_hex}
+			for name, color_hex in HOROSCO_COLOR_CHOICES
+		],
 	})
 
 
@@ -344,24 +394,30 @@ def add_to_cart(request):
 		quantity = 0
 	if quantity < 1 or quantity > product.stock:
 		return JsonResponse({'error': 'La quantité demandée n’est pas disponible.'}, status=400)
-	if product.sizes and size not in product.sizes:
+	is_horosco = _is_horosco_category(product.category)
+	customization_requested = request.POST.get('customization_requested') == '1'
+	if customization_requested and not is_horosco:
+		return JsonResponse({'error': 'Cet article ne propose pas cette personnalisation.'}, status=400)
+	if is_horosco and size not in HOROSCO_SIZE_CHOICES:
+		return JsonResponse({'error': 'Choisissez une taille disponible.'}, status=400)
+	if not is_horosco and product.sizes and size not in product.sizes:
 		return JsonResponse({'error': 'Choisissez une taille disponible.'}, status=400)
 	personalization = {}
-	if _is_horosco_category(product.category):
-		personalized_sign = request.POST.get('personalized_sign', '').strip().lower()
-		color_primary = request.POST.get('color_primary', '').strip().lower()
-		color_secondary = request.POST.get('color_secondary', '').strip().lower()
-		if personalized_sign or color_primary or color_secondary:
-			if personalized_sign not in {value for value, _ in Product.ZodiacSign.choices}:
-				return JsonResponse({'error': 'Choisissez votre signe astrologique.'}, status=400)
-			if not COLOR_HEX_PATTERN.fullmatch(color_primary) or not COLOR_HEX_PATTERN.fullmatch(color_secondary):
-				return JsonResponse({'error': 'Choisissez deux couleurs valides pour votre personnalisation.'}, status=400)
-			personalization = {
-				'sign': personalized_sign,
-				'sign_label': dict(Product.ZodiacSign.choices)[personalized_sign],
-				'color_primary': color_primary,
-				'color_secondary': color_secondary,
-			}
+	if is_horosco and customization_requested:
+		personalized_sign = product.zodiac_sign or request.POST.get('personalized_sign', '').strip().lower()
+		color_primary = request.POST.get('color_primary', '').strip()
+		color_secondary = request.POST.get('color_secondary', '').strip()
+		if personalized_sign not in {value for value, _ in Product.ZodiacSign.choices}:
+			return JsonResponse({'error': 'Choisissez votre signe astrologique.'}, status=400)
+		valid_colors = {name for name, _ in HOROSCO_COLOR_CHOICES}
+		if color_primary not in valid_colors or color_secondary not in valid_colors:
+			return JsonResponse({'error': 'Choisissez deux couleurs valides pour votre personnalisation.'}, status=400)
+		personalization = {
+			'sign': personalized_sign,
+			'sign_label': dict(Product.ZodiacSign.choices)[personalized_sign],
+			'color_primary': color_primary,
+			'color_secondary': color_secondary,
+		}
 	key = f'{product.pk}:{size}'
 	if personalization:
 		key = f'{key}:{personalization["sign"]}:{personalization["color_primary"]}:{personalization["color_secondary"]}'
@@ -771,6 +827,244 @@ def admin_category_detail(request, category_id):
 		'category': category,
 		'products': products,
 		'is_horosco': _is_horosco_category(category),
+	})
+
+
+@admin_required
+def admin_bulk_products(request):
+	collection_id = request.POST.get('collection') or request.GET.get('collection')
+	collection = get_object_or_404(Category, pk=collection_id) if collection_id else None
+	products = (collection.products if collection else Product.objects).select_related('category').order_by('name')
+
+	def _changes_from_post(product_ids):
+		price_mode = request.POST.get('price_mode', '')
+		price_value = (request.POST.get('price_value') or '').strip()
+		stock_value = (request.POST.get('stock_value') or '').strip()
+		description_mode = request.POST.get('apply_description') == 'on'
+		description_value = (request.POST.get('description_value') or '').strip()
+		collection_value = (request.POST.get('target_collection') or '').strip()
+		visibility = request.POST.get('visibility', '')
+		delete_selected = request.POST.get('delete_selected') == 'on'
+		errors = []
+		change_data = {
+			'price_mode': price_mode,
+			'price_value': price_value,
+			'stock_value': stock_value,
+			'description_mode': description_mode,
+			'description_value': description_value,
+			'collection_value': collection_value,
+			'visibility': visibility,
+			'delete_selected': delete_selected,
+		}
+		target_category = None
+		if collection_value:
+			target_category = Category.objects.filter(pk=collection_value).first()
+			if not target_category:
+				errors.append('La collection cible n’existe pas.')
+
+		price_fixed = None
+		percent = None
+		if price_mode == 'fixed':
+			try:
+				price_fixed = Decimal(price_value)
+				if price_fixed < 0:
+					errors.append('Le prix fixe doit être positif ou nul.')
+				elif price_fixed > Decimal('9999999999.99'):
+					errors.append('Le prix fixe dépasse la limite autorisée.')
+			except (InvalidOperation, TypeError):
+				errors.append('Le prix fixe est invalide.')
+		elif price_mode == 'percent':
+			try:
+				percent = Decimal(price_value)
+				if percent < Decimal('-100'):
+					errors.append('Le pourcentage ne peut pas être inférieur à -100%.')
+			except (InvalidOperation, TypeError):
+				errors.append('Le pourcentage est invalide.')
+		elif price_mode:
+			errors.append('Le mode de prix est invalide.')
+
+		stock = None
+		if stock_value:
+			try:
+				stock = int(stock_value)
+				if stock < 0:
+					errors.append('Le stock doit être positif ou nul.')
+			except (TypeError, ValueError):
+				errors.append('Le stock est invalide.')
+
+		if not (price_mode or stock_value or description_mode or collection_value or visibility or delete_selected):
+			errors.append('Choisissez au moins une modification.')
+		if delete_selected and request.POST.get('confirm_delete') != 'yes':
+			errors.append('La suppression groupée nécessite une confirmation explicite.')
+
+		preview_rows = []
+		selected = Product.objects.filter(pk__in=product_ids).select_related('category')
+		for product in selected:
+			before = {
+				'price': str(product.price),
+				'stock': product.stock,
+				'description': product.description,
+				'collection': product.category.name,
+				'visibility': 'En ligne' if product.is_active else 'Masqué',
+			}
+			after = dict(before)
+			if price_fixed is not None:
+				after['price'] = f'{price_fixed.quantize(Decimal("0.01"))}'
+			elif percent is not None:
+				new_price = (product.price * (Decimal('1') + percent / Decimal('100'))).quantize(Decimal('0.01'))
+				if new_price < 0:
+					new_price = Decimal('0')
+				after['price'] = f'{new_price}'
+			if stock is not None:
+				after['stock'] = stock
+			if description_mode:
+				after['description'] = description_value
+			if target_category:
+				after['collection'] = target_category.name
+			if visibility == 'publish':
+				after['visibility'] = 'En ligne'
+			elif visibility == 'unpublish':
+				after['visibility'] = 'Masqué'
+			preview_rows.append({'product': product, 'before': before, 'after': after})
+		return change_data, target_category, price_fixed, percent, stock, errors, preview_rows
+
+	if request.method == 'POST':
+		product_ids = [int(value) for value in request.POST.getlist('product_ids') if value.isdigit()]
+		if not product_ids:
+			messages.error(request, 'Sélectionnez au moins un article.')
+			return redirect(request.POST.get('next') or 'admin_articles')
+
+		change_data, target_category, price_fixed, percent, stock, errors, preview_rows = _changes_from_post(product_ids)
+		if request.POST.get('action') == 'preview':
+			if errors:
+				for error in errors:
+					messages.error(request, error)
+				return redirect(request.POST.get('next') or 'admin_articles')
+			payload = {
+				'ids': product_ids,
+				'updated': {str(row['product'].pk): row['product'].updated_at.isoformat() for row in preview_rows},
+				'changes': change_data,
+			}
+			digest = signing.dumps(payload, salt='yorwani-bulk-product-edit')
+			return render(request, 'boutique/admin_bulk_products.html', {
+				'collection': collection,
+				'products': list(Product.objects.filter(pk__in=product_ids).select_related('category').order_by('name')),
+				'preview_rows': preview_rows,
+				'digest': digest,
+				'change_data': change_data,
+				'next': request.POST.get('next') or ('admin_collection_detail' if collection else 'admin_articles'),
+			})
+
+		if request.POST.get('action') == 'apply':
+			try:
+				payload = signing.loads(
+					request.POST.get('digest') or '',
+					salt='yorwani-bulk-product-edit',
+					max_age=3600,
+				)
+			except signing.BadSignature:
+				messages.error(request, 'Aperçu expiré ou invalide. Recommencez depuis le formulaire.')
+				return redirect(request.POST.get('next') or 'admin_articles')
+			if set(payload['ids']) != set(product_ids):
+				messages.error(request, 'La sélection a changé depuis l’aperçu.')
+				return redirect(request.POST.get('next') or 'admin_articles')
+			changes = payload['changes']
+			if changes['delete_selected'] and request.POST.get('confirm_delete') != 'yes':
+				messages.error(request, 'Confirmez explicitement la suppression des articles sélectionnés.')
+				return redirect(request.POST.get('next') or 'admin_articles')
+
+			fingerprint_source = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode('utf-8')
+			fingerprint = hashlib.sha256(fingerprint_source).hexdigest()
+			if ProductChangeBatch.objects.filter(fingerprint=fingerprint).exists():
+				messages.success(request, 'Cette modification groupée a déjà été appliquée.')
+				return redirect(request.POST.get('next') or 'admin_articles')
+
+			try:
+				with transaction.atomic():
+					locked = list(Product.objects.select_for_update().select_related('category').filter(pk__in=product_ids))
+					if {str(product.pk): product.updated_at.isoformat() for product in locked} != payload['updated']:
+						messages.error(request, 'Un article a changé depuis l’aperçu. Aucun changement n’a été appliqué.')
+						return redirect(request.POST.get('next') or 'admin_articles')
+
+					batch = ProductChangeBatch.objects.create(
+						fingerprint=fingerprint,
+						operation='bulk-update',
+						details={'ids': product_ids, 'changes': changes},
+					)
+					for product in locked:
+						before = {
+							'price': str(product.price),
+							'stock': product.stock,
+							'description': product.description,
+							'collection': product.category.name,
+							'is_active': product.is_active,
+						}
+						after = dict(before)
+						update_fields = set()
+						price_fixed_apply = None
+						percent_apply = None
+						if changes['price_mode'] == 'fixed':
+							price_fixed_apply = Decimal(changes['price_value'])
+						elif changes['price_mode'] == 'percent':
+							percent_apply = Decimal(changes['price_value'])
+						if price_fixed_apply is not None:
+							product.price = price_fixed_apply.quantize(Decimal('0.01'))
+							update_fields.add('price')
+							after['price'] = str(product.price)
+						elif percent_apply is not None:
+							product.price = max(
+								(product.price * (Decimal('1') + percent_apply / Decimal('100'))).quantize(Decimal('0.01')),
+								Decimal('0'),
+							)
+							update_fields.add('price')
+							after['price'] = str(product.price)
+						if changes['stock_value']:
+							product.stock = int(changes['stock_value'])
+							update_fields.add('stock')
+							after['stock'] = product.stock
+						if changes['description_mode']:
+							product.description = changes['description_value']
+							update_fields.add('description')
+							after['description'] = product.description
+						if changes['collection_value']:
+							product.category_id = int(changes['collection_value'])
+							update_fields.add('category')
+							after['collection'] = Category.objects.get(pk=product.category_id).name
+						if changes['visibility'] == 'publish':
+							product.is_active = True
+							update_fields.add('is_active')
+							after['is_active'] = True
+						elif changes['visibility'] == 'unpublish':
+							product.is_active = False
+							update_fields.add('is_active')
+							after['is_active'] = False
+						if update_fields:
+							update_fields.add('updated_at')
+							product.save(update_fields=update_fields)
+						ProductChangeLog.objects.create(
+							batch=batch,
+							target_type=ProductChangeLog.TargetType.PRODUCT,
+							target_id_snapshot=product.pk,
+							label_snapshot=product.name,
+							sku_snapshot=product.sku or '',
+							product=product if not changes['delete_selected'] else None,
+							before=before,
+							after={} if changes['delete_selected'] else after,
+						)
+						if changes['delete_selected']:
+							product.delete()
+			except ProtectedError:
+				messages.error(request, 'Une suppression est impossible : certains articles sont protégés par des données liées.')
+				return redirect(request.POST.get('next') or 'admin_articles')
+			messages.success(request, f'{len(product_ids)} article(s) mis à jour.')
+			return redirect(request.POST.get('next') or 'admin_articles')
+
+	return render(request, 'boutique/admin_bulk_products.html', {
+		'collection': collection,
+		'products': products,
+		'collections': Category.objects.order_by('name'),
+		'preview_rows': None,
+		'next': ('admin_collection_detail' if collection else 'admin_articles'),
 	})
 
 

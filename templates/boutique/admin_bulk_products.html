@@ -1,0 +1,99 @@
+{% extends 'boutique/admin_base.html' %}
+{% block title %}Modification groupée — Maison Yorwani{% endblock %}
+{% block admin_content %}
+<div class="admin-heading">
+  <div>
+    <span class="eyebrow">CATALOGUE · MODIFICATION GROUPÉE</span>
+    <h1>{% if collection %}Modifier la collection « {{ collection.name }} »{% else %}Modifier plusieurs articles{% endif %}</h1>
+  </div>
+  <a class="text-link" href="{% if collection %}{% url 'admin_collection_detail' collection.pk %}{% else %}{% url 'admin_articles' %}{% endif %}">← Retour</a>
+</div>
+
+{% if preview_rows %}
+<div class="message warning">Aperçu uniquement : aucun changement n’a encore été appliqué.</div>
+<div class="admin-table-wrap">
+  <table class="admin-table">
+    <thead><tr><th>Article</th><th>Avant</th><th>Après</th></tr></thead>
+    <tbody>
+    {% for row in preview_rows %}
+      <tr>
+        <td><strong>{{ row.product.name }}</strong>{% if row.product.sku %}<br><small>{{ row.product.sku }}</small>{% endif %}</td>
+        <td>Prix: {{ row.before.price }} FCFA<br>Stock: {{ row.before.stock }}<br>Collection: {{ row.before.collection }}<br>Visibilité: {{ row.before.visibility }}</td>
+        <td>{% if change_data.delete_selected %}<strong>SUPPRESSION</strong>{% else %}Prix: {{ row.after.price }} FCFA<br>Stock: {{ row.after.stock }}<br>Collection: {{ row.after.collection }}<br>Visibilité: {{ row.after.visibility }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<form method="post" class="admin-form">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="apply">
+  <input type="hidden" name="digest" value="{{ digest }}">
+  <input type="hidden" name="collection" value="{{ collection.pk|default:'' }}">
+  <input type="hidden" name="next" value="{% if collection %}{% url 'admin_collection_detail' collection.pk %}{% else %}{% url 'admin_articles' %}{% endif %}">
+  {% for row in preview_rows %}<input type="hidden" name="product_ids" value="{{ row.product.pk }}">{% endfor %}
+  {% if change_data.delete_selected %}
+  <label class="admin-field checkbox-field"><input type="checkbox" name="confirm_delete" value="yes" required><span>Je confirme la suppression définitive de ces {{ preview_rows|length }} article(s)</span></label>
+  {% endif %}
+  <div class="table-actions">
+    <button class="button button-dark" type="submit">Confirmer les modifications</button>
+    <a class="text-link" href="{% if collection %}{% url 'admin_collection_detail' collection.pk %}{% else %}{% url 'admin_articles' %}{% endif %}">Annuler</a>
+  </div>
+</form>
+{% else %}
+<form method="post" class="admin-form">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="preview">
+  <input type="hidden" name="collection" value="{{ collection.pk|default:'' }}">
+  <input type="hidden" name="next" value="{% if collection %}{% url 'admin_collection_detail' collection.pk %}{% else %}{% url 'admin_articles' %}{% endif %}">
+  <div class="admin-form-grid">
+    <label class="admin-field wide-field">
+      <span>Sélection des articles</span>
+      <div class="bulk-product-list">
+        <label><input type="checkbox" id="select-all-products"> Tout sélectionner</label>
+        {% for product in products %}
+        <label><input type="checkbox" name="product_ids" value="{{ product.pk }}"> {{ product.name }}{% if product.sku %} · {{ product.sku }}{% endif %}</label>
+        {% empty %}
+        <small>Aucun article disponible.</small>
+        {% endfor %}
+      </div>
+    </label>
+    <label class="admin-field">
+      <select name="price_mode">
+        <option value="">Ne pas changer le prix</option>
+        <option value="fixed">Fixer le même prix</option>
+        <option value="percent">Modifier de %</option>
+      </select>
+      <span>Prix</span>
+    </label>
+    <label class="admin-field"><input type="text" name="price_value" inputmode="decimal" placeholder="Ex. 12500 ou -10"><span>Valeur du prix / pourcentage</span></label>
+    <label class="admin-field checkbox-field"><input type="checkbox" name="apply_description"><span>Appliquer la même description</span></label>
+    <label class="admin-field wide-field"><textarea name="description_value" rows="4" placeholder="Description commune"></textarea><span>Description commune</span></label>
+    <label class="admin-field"><input type="number" name="stock_value" min="0" placeholder="Ex. 10"><span>Nouveau stock</span></label>
+    <label class="admin-field">
+      <select name="target_collection">
+        <option value="">Ne pas déplacer</option>
+        {% for category in collections %}<option value="{{ category.pk }}">{{ category.name }}</option>{% endfor %}
+      </select>
+      <span>Déplacer vers une collection</span>
+    </label>
+    <label class="admin-field">
+      <select name="visibility">
+        <option value="">Ne pas changer la visibilité</option>
+        <option value="publish">Afficher tous les articles</option>
+        <option value="unpublish">Masquer tous les articles</option>
+      </select>
+      <span>Visibilité</span>
+    </label>
+    <label class="admin-field checkbox-field"><input type="checkbox" name="delete_selected"><span>Supprimer les articles sélectionnés</span></label>
+    <label class="admin-field checkbox-field"><input type="checkbox" name="confirm_delete" value="yes"><span>Je confirme l’intention de suppression</span></label>
+  </div>
+  <button class="button button-dark" type="submit">Prévisualiser les modifications <span>↗</span></button>
+</form>
+<script>
+document.getElementById('select-all-products')?.addEventListener('change', function () {
+  document.querySelectorAll('input[name="product_ids"]').forEach(function (input) { input.checked = this.checked; }, this);
+});
+</script>
+{% endif %}
+{% endblock %}

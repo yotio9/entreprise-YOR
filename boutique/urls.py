@@ -29,6 +29,7 @@ urlpatterns = [
 	path('maison/comptabilite/', views.admin_accounting, name='admin_comptabilite'),
 	path('maison/comptabilite/export/', views.admin_accounting_export, name='admin_comptabilite_export'),
 	path('maison/articles/', views.admin_products, name='admin_articles'),
+	path('maison/articles/modification-groupée/', views.admin_bulk_products, name='admin_articles_groupes'),
 	path('maison/collections/', views.admin_categories, name='admin_collections'),
 	path('maison/collections/nouvelle/', views.category_create, name='admin_collection_nouvelle'),
 	path('maison/collections/<int:category_id>/', views.admin_category_detail, name='admin_collection_detail'),

@@ -185,6 +185,24 @@
 .return-status-refunded { color: #245c3c; background: #dcefe2; }
 .admin-help { color: var(--muted); font-size: 14px; }
 .admin-form-compact { max-width: none; border: 0; padding: 18px 0 0; background: transparent; }
+.bulk-product-list {
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.bulk-product-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  color: var(--ink);
+  cursor: pointer;
+}
 
 .review-entry {
   max-width: 760px;
