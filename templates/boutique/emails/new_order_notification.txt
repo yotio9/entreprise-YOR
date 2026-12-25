@@ -10,7 +10,11 @@ Paiement : {{ order.get_payment_method_display }}
 État du paiement : {{ order.get_payment_status_display }}
 
 Articles :
-{% for item in order.items.all %}- {{ item.quantity }} x {{ item.product_name }}{% if item.size %} (taille {{ item.size }}){% endif %}{% if item.personalization.product_sign_label or item.personalization.product_color %} | modèle : {% if item.personalization.product_sign_label %}signe {{ item.personalization.product_sign_label }}{% endif %}{% if item.personalization.product_color %}{% if item.personalization.product_sign_label %} ; {% endif %}couleur(s) {{ item.personalization.product_color }}{% endif %}{% endif %}{% if item.personalization.sign_label %} | personnalisation demandée : signe {{ item.personalization.sign_label }} ; couleurs {{ item.personalization.color_primary }} et {{ item.personalization.color_secondary }}{% endif %} : {{ item.line_total|floatformat:0 }} FCFA{% if item.product and item.product.source_url %}
+{% for item in order.items.all %}
+- {{ item.quantity }} x {{ item.product_name }}{% if item.size %} (taille {{ item.size }}){% endif %} : {{ item.line_total|floatformat:0 }} FCFA
+{% if item.personalization.sign_label %}  Personnalisation du client : signe {{ item.personalization.sign_label }} ; couleur principale {{ item.personalization.color_primary }} ; couleur secondaire {{ item.personalization.color_secondary }}
+{% elif item.personalization.product_sign_label or item.personalization.product_color %}  Détails du modèle : {% if item.personalization.product_sign_label %}signe {{ item.personalization.product_sign_label }}{% endif %}{% if item.personalization.product_color %}{% if item.personalization.product_sign_label %} ; {% endif %}couleur(s) {{ item.personalization.product_color }}{% endif %}
+{% endif %}{% if item.product and item.product.source_url %}
   Lien de provenance : {{ item.product.source_url }}{% endif %}
 {% endfor %}
 Total : {{ order.total|floatformat:0 }} FCFA

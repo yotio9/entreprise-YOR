@@ -533,15 +533,17 @@ class StorefrontTests(TestCase):
         self.assertEqual(checkout_response.status_code, 302)
         self.assertContains(self.client.get(reverse('commande_detail', args=[order.reference])), 'Lion')
         self.assertIn('modèle : signe Lion ; couleur(s) Bleu nuit et or', mail.outbox[0].body)
-        self.assertIn('modèle : signe Lion ; couleur(s) Bleu nuit et or', mail.outbox[1].body)
         self.assertIn(
             'personnalisation demandée : signe Lion ; couleurs Or et Gray',
             mail.outbox[0].body,
         )
         self.assertIn(
-            'personnalisation demandée : signe Lion ; couleurs Or et Gray',
+            'Personnalisation du client : signe Lion ; couleur principale Or ; couleur secondaire Gray',
             mail.outbox[1].body,
         )
+        self.assertNotIn('Détails du modèle', mail.outbox[1].body)
+        self.assertIn('(taille XXXL)', mail.outbox[1].body)
+        self.assertEqual(mail.outbox[1].to, ['owner@example.com'])
         self.assertEqual(item.product, self.product)
         self.assertEqual(item.product_name, self.product.name)
         self.assertEqual(item.size, 'XXXL')
@@ -610,7 +612,7 @@ class StorefrontTests(TestCase):
             'product_color': 'Ivoire et bronze',
         })
         self.assertIn('modèle : signe Lion ; couleur(s) Ivoire et bronze', mail.outbox[0].body)
-        self.assertIn('modèle : signe Lion ; couleur(s) Ivoire et bronze', mail.outbox[1].body)
+        self.assertIn('Détails du modèle : signe Lion ; couleur(s) Ivoire et bronze', mail.outbox[1].body)
         self.assertNotIn('personnalisation demandée', mail.outbox[0].body)
 
     def test_owner_dashboard_renders(self):
