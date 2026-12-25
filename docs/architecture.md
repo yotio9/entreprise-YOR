@@ -58,6 +58,8 @@ Définis dans `boutique/models.py` :
 
 Les instantanés `OrderItem` préservent le nom et le prix historiques. Les changements de catalogue doivent les respecter.
 
+Les articles Horosco proposent XS à XXXL aussi bien lors de l'ajout standard au panier que dans leur personnalisation facultative. La personnalisation reste attachée à l'article sélectionné et à sa ligne de panier/commande; elle propose deux couleurs nommées parmi une palette contrôlée de 41 nuances. Le signe est repris du produit lorsqu'il est défini; le client ne le choisit que si le produit n'a pas de signe enregistré.
+
 ## Authentification et permissions
 
 - `AUTH_USER_MODEL='boutique.User'` active le modèle personnalisé.

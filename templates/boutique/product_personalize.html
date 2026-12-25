@@ -1,37 +1,75 @@
 {% extends 'boutique/base.html' %}
+{% load image_tags %}
 {% block title %}Personnaliser {{ product.name }} — Yorwani{% endblock %}
 {% block content %}
 <div class="breadcrumbs"><a href="{% url 'accueil' %}">Accueil</a><span>/</span><a href="{% url 'produit' product.slug %}">{{ product.name }}</a><span>/</span><span>Personnalisation</span></div>
 <section class="section">
 	<div class="section-heading">
 		<div>
-			<span class="eyebrow">OPTION FACULTATIVE</span>
-			<h1>Personnaliser votre pièce</h1>
-			<p>{{ product.name }}{% if product.zodiac_sign %} · Modèle inspiré du signe {{ product.get_zodiac_sign_display }}{% endif %}{% if product.color %} · Couleur(s) du modèle : {{ product.color }}{% endif %}</p>
+			<span class="eyebrow">PERSONNALISATION FACULTATIVE DE L’ARTICLE CHOISI</span>
+			<h1>{{ product.name }}</h1>
+			<p>Vous personnalisez cet article, vous ne créez pas un nouveau produit ou une commande séparée.</p>
+		</div>
+	</div>
+	{% image_sources product.image product.image_url as selected_image %}
+	<div class="product-personalize-preview">
+		{% if selected_image.available %}<img src="{{ selected_image.src }}" data-image-fallbacks="{{ selected_image.fallbacks }}" alt="{{ product.name }}" width="120">{% endif %}
+		<div><strong>{{ product.name }}</strong><p>{{ product.price|floatformat:0 }} FCFA</p>
+			{% if product.zodiac_sign %}<p>Signe du modèle : {{ product.get_zodiac_sign_display }}</p>{% endif %}
+			{% if product.color %}<p>Couleur(s) du modèle : {{ product.color }}</p>{% endif %}
 		</div>
 	</div>
 	{% if product.stock > 0 %}
 		<form class="add-cart-form" action="{% url 'panier_ajouter' %}" method="post">
 			{% csrf_token %}
 			<input type="hidden" name="product_id" value="{{ product.id }}">
-			{% if product.sizes %}
-				<label>Votre taille
-					<select name="size" required>
-						<option value="">Choisir une taille</option>
-						{% for size in product.sizes %}<option value="{{ size }}">{{ size }}</option>{% endfor %}
+			<input type="hidden" name="customization_requested" value="1">
+			<label>Votre taille
+				<select name="size" required>
+					<option value="">Choisir une taille</option>
+					{% for size in personalization_sizes %}<option value="{{ size }}">{{ size }}</option>{% endfor %}
+				</select>
+			</label>
+			{% if product.zodiac_sign %}
+				<p class="personalize-fixed-sign">Signe choisi pour ce modèle : <strong>{{ product.get_zodiac_sign_display }}</strong></p>
+			{% else %}
+				<label>Votre signe astrologique
+					<select name="personalized_sign" required>
+						<option value="">Choisir un signe</option>
+						{% for value, label in zodiac_signs %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
 					</select>
 				</label>
 			{% endif %}
-			<label>Votre signe astrologique
-				<select name="personalized_sign" required>
-					<option value="">Choisir un signe</option>
-					{% for value, label in zodiac_signs %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
-				</select>
-			</label>
-			<div class="horosco-colors">
-				<label>Couleur principale<input type="color" name="color_primary" value="#c9a45c" required></label>
-				<label>Couleur secondaire<input type="color" name="color_secondary" value="#11110f" required></label>
-			</div>
+			<fieldset class="personalize-colors">
+				<legend>Choisissez vos couleurs</legend>
+				<p>Deux couleurs pour personnaliser votre pièce.</p>
+				<div class="personalize-color-groups">
+					<div>
+						<span class="personalize-color-label">Couleur principale</span>
+						<div class="personalize-color-swatches">
+							{% for color in personalization_colors %}
+								<label class="personalize-color-option" title="{{ color.name }}">
+									<input type="radio" name="color_primary" value="{{ color.name }}" required>
+									<span class="personalize-color-swatch" style="--swatch-color: {{ color.hex }}"></span>
+									<span>{{ color.name }}</span>
+								</label>
+							{% endfor %}
+						</div>
+					</div>
+					<div>
+						<span class="personalize-color-label">Couleur secondaire</span>
+						<div class="personalize-color-swatches">
+							{% for color in personalization_colors %}
+								<label class="personalize-color-option" title="{{ color.name }}">
+									<input type="radio" name="color_secondary" value="{{ color.name }}" required>
+									<span class="personalize-color-swatch" style="--swatch-color: {{ color.hex }}"></span>
+									<span>{{ color.name }}</span>
+								</label>
+							{% endfor %}
+						</div>
+					</div>
+				</div>
+			</fieldset>
 			<label class="quantity-label">Quantité <input type="number" name="quantity" value="1" min="1" max="{{ product.stock }}"></label>
 			<button class="button button-dark add-cart-button" type="submit">Ajouter au panier avec personnalisation <span>↗</span></button>
 			<p class="form-feedback" aria-live="polite"></p>

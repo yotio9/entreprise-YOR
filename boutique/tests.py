@@ -32,6 +32,7 @@ from .models import (
     OrderChangeLog,
     OrderItem,
     Product,
+    ProductChangeBatch,
     ReturnRequest,
     Review,
 )
@@ -415,42 +416,76 @@ class StorefrontTests(TestCase):
         self.assertContains(detail, 'Personnaliser cette pièce (facultatif)')
         self.assertContains(detail, 'Inspiré du signe')
         self.assertNotContains(detail, 'name="personalized_sign"')
+        for size in ('XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'):
+            self.assertContains(detail, f'value="{size}"')
 
         personalization_page = self.client.get(
             reverse('article_personnaliser', args=[self.product.slug])
         )
+        self.assertEqual(len(personalization_page.context['personalization_colors']), 41)
+        self.assertContains(personalization_page, self.product.name)
+        self.assertContains(personalization_page, 'value="XXXL"')
+        self.assertContains(personalization_page, 'value="Gray"')
+        self.assertContains(personalization_page, 'value="Marron"')
+        self.assertContains(personalization_page, 'value="Kaki"')
+        self.assertContains(personalization_page, 'value="Or"')
+        self.assertContains(personalization_page, 'value="Orange"')
+        self.assertContains(personalization_page, 'value="Bleu ciel"')
+        self.assertContains(personalization_page, 'value="Bleu marine"')
+        self.assertContains(personalization_page, 'value="Vert sauge"')
+        self.assertContains(personalization_page, 'value="Vert émeraude"')
+        self.assertContains(personalization_page, 'value="Argent"')
         self.assertContains(personalization_page, 'Votre taille')
-        self.assertContains(personalization_page, 'Votre signe astrologique')
+        self.assertContains(personalization_page, 'Signe choisi pour ce modèle')
+        self.assertNotContains(personalization_page, 'name="personalized_sign"')
 
         standard_add_response = self.client.post(reverse('panier_ajouter'), {
             'product_id': self.product.pk,
-            'size': 'S',
+            'size': 'XL',
             'quantity': '1',
         })
         self.assertEqual(standard_add_response.status_code, 200)
 
-        invalid_response = self.client.post(reverse('panier_ajouter'), {
+        unsupported_size_response = self.client.post(reverse('panier_ajouter'), {
             'product_id': self.product.pk,
-            'size': 'M',
+            'size': 'XXXXL',
             'quantity': '1',
-            'personalized_sign': 'unknown',
-            'color_primary': '#C9A45C',
-            'color_secondary': '#11110F',
         })
-        self.assertEqual(invalid_response.status_code, 400)
+        self.assertEqual(unsupported_size_response.status_code, 400)
 
         add_response = self.client.post(reverse('panier_ajouter'), {
             'product_id': self.product.pk,
-            'size': 'M',
+            'size': 'XXXL',
             'quantity': '1',
-            'personalized_sign': Product.ZodiacSign.PISCES,
-            'color_primary': '#C9A45C',
-            'color_secondary': '#11110F',
+            'customization_requested': '1',
+            'color_primary': 'Or',
+            'color_secondary': 'Gray',
         })
         self.assertEqual(add_response.status_code, 200)
-        self.assertContains(self.client.get(reverse('panier')), 'Poissons')
-        self.assertContains(self.client.get(reverse('panier')), '#c9a45c')
-        self.assertContains(self.client.get(reverse('panier')), '#11110f')
+        self.assertContains(self.client.get(reverse('panier')), 'Lion')
+
+        invalid_color_response = self.client.post(reverse('panier_ajouter'), {
+            'product_id': self.product.pk,
+            'size': 'XXXL',
+            'quantity': '1',
+            'customization_requested': '1',
+            'color_primary': '#c9a45c',
+            'color_secondary': 'Gray',
+        })
+        self.assertEqual(invalid_color_response.status_code, 400)
+
+        add_customized_response = self.client.post(reverse('panier_ajouter'), {
+            'product_id': self.product.pk,
+            'size': 'XXXL',
+            'quantity': '1',
+            'customization_requested': '1',
+            'color_primary': 'Or',
+            'color_secondary': 'Gray',
+        })
+        self.assertEqual(add_customized_response.status_code, 200)
+        self.assertContains(self.client.get(reverse('panier')), 'Lion')
+        self.assertContains(self.client.get(reverse('panier')), 'Or')
+        self.assertContains(self.client.get(reverse('panier')), 'Gray')
 
     @override_settings(
         EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
@@ -471,11 +506,11 @@ class StorefrontTests(TestCase):
 
         response = self.client.post(reverse('panier_ajouter'), {
             'product_id': self.product.pk,
-            'size': 'M',
+            'size': 'XXXL',
             'quantity': '1',
-            'personalized_sign': Product.ZodiacSign.PISCES,
-            'color_primary': '#C9A45C',
-            'color_secondary': '#11110F',
+            'customization_requested': '1',
+            'color_primary': 'Or',
+            'color_secondary': 'Gray',
         })
         self.assertEqual(response.status_code, 200)
 
@@ -490,23 +525,57 @@ class StorefrontTests(TestCase):
         self.assertEqual(item.personalization, {
             'product_sign_label': 'Lion',
             'product_color': 'Bleu nuit et or',
-            'sign': Product.ZodiacSign.PISCES,
-            'sign_label': 'Poissons',
-            'color_primary': '#c9a45c',
-            'color_secondary': '#11110f',
+            'sign': Product.ZodiacSign.LEO,
+            'sign_label': 'Lion',
+            'color_primary': 'Or',
+            'color_secondary': 'Gray',
         })
         self.assertEqual(checkout_response.status_code, 302)
-        self.assertContains(self.client.get(reverse('commande_detail', args=[order.reference])), 'Poissons')
+        self.assertContains(self.client.get(reverse('commande_detail', args=[order.reference])), 'Lion')
         self.assertIn('modèle : signe Lion ; couleur(s) Bleu nuit et or', mail.outbox[0].body)
         self.assertIn('modèle : signe Lion ; couleur(s) Bleu nuit et or', mail.outbox[1].body)
         self.assertIn(
-            'personnalisation demandée : signe Poissons ; couleurs #c9a45c et #11110f',
+            'personnalisation demandée : signe Lion ; couleurs Or et Gray',
             mail.outbox[0].body,
         )
         self.assertIn(
-            'personnalisation demandée : signe Poissons ; couleurs #c9a45c et #11110f',
+            'personnalisation demandée : signe Lion ; couleurs Or et Gray',
             mail.outbox[1].body,
         )
+        self.assertEqual(item.product, self.product)
+        self.assertEqual(item.product_name, self.product.name)
+        self.assertEqual(item.size, 'XXXL')
+
+    def test_horosco_customization_only_asks_for_sign_when_product_has_none(self):
+        horosco = Category.objects.create(name='Horosco')
+        self.product.category = horosco
+        self.product.zodiac_sign = ''
+        self.product.save()
+
+        page = self.client.get(reverse('article_personnaliser', args=[self.product.slug]))
+        self.assertContains(page, 'name="personalized_sign"')
+
+        missing_sign = self.client.post(reverse('panier_ajouter'), {
+            'product_id': self.product.pk,
+            'size': 'M',
+            'quantity': '1',
+            'customization_requested': '1',
+            'color_primary': 'Or',
+            'color_secondary': 'Gray',
+        })
+        self.assertEqual(missing_sign.status_code, 400)
+
+        selected_sign = self.client.post(reverse('panier_ajouter'), {
+            'product_id': self.product.pk,
+            'size': 'M',
+            'quantity': '1',
+            'customization_requested': '1',
+            'personalized_sign': Product.ZodiacSign.CANCER,
+            'color_primary': 'Or',
+            'color_secondary': 'Gray',
+        })
+        self.assertEqual(selected_sign.status_code, 200)
+        self.assertContains(self.client.get(reverse('panier')), 'Cancer')
 
     @override_settings(
         EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
@@ -1312,6 +1381,97 @@ class StorefrontTests(TestCase):
         self.assertContains(response, 'class="visibility-toggle"')
         self.assertContains(response, 'Masquer')
         self.assertContains(response, 'confirm(\'Supprimer cet article du catalogue ?\')')
+
+    def test_bulk_product_preview_and_apply_same_description_and_price(self):
+        self.client.force_login(self.admin)
+        preview = self.client.post(reverse('admin_articles_groupes'), {
+            'action': 'preview',
+            'product_ids': [str(self.product.pk)],
+            'price_mode': 'fixed',
+            'price_value': '30000',
+            'apply_description': 'on',
+            'description_value': 'Description commune.',
+            'stock_value': '',
+            'target_collection': '',
+            'visibility': '',
+            'delete_selected': '',
+            'confirm_delete': '',
+            'next': reverse('admin_articles'),
+        })
+        self.assertEqual(preview.status_code, 200)
+        self.product.refresh_from_db()
+        self.assertEqual(str(self.product.price), '25000.00')
+        self.assertEqual(self.product.description, 'Une silhouette contemporaine.')
+
+        applied = self.client.post(reverse('admin_articles_groupes'), {
+            'action': 'apply',
+            'product_ids': [str(self.product.pk)],
+            'digest': preview.context['digest'],
+            'confirm_delete': '',
+            'next': reverse('admin_articles'),
+        })
+        self.assertRedirects(applied, reverse('admin_articles'), fetch_redirect_response=False)
+        self.product.refresh_from_db()
+        self.assertEqual(str(self.product.price), '30000.00')
+        self.assertEqual(self.product.description, 'Description commune.')
+        self.assertTrue(ProductChangeBatch.objects.filter(operation='bulk-update').exists())
+
+    def test_bulk_product_apply_accepts_preview_selection_in_a_different_order(self):
+        second = Product.objects.create(
+            category=self.category,
+            name='Robe Zélie',
+            description='Une seconde robe.',
+            price='18000.00',
+            stock=2,
+        )
+        self.client.force_login(self.admin)
+        preview = self.client.post(reverse('admin_articles_groupes'), {
+            'action': 'preview',
+            'product_ids': [str(second.pk), str(self.product.pk)],
+            'price_mode': 'fixed',
+            'price_value': '22000',
+            'apply_description': '',
+            'description_value': '',
+            'stock_value': '',
+            'target_collection': '',
+            'visibility': '',
+            'delete_selected': '',
+            'confirm_delete': '',
+            'next': reverse('admin_articles'),
+        })
+        self.assertEqual(preview.status_code, 200)
+
+        applied = self.client.post(reverse('admin_articles_groupes'), {
+            'action': 'apply',
+            'product_ids': [str(self.product.pk), str(second.pk)],
+            'digest': preview.context['digest'],
+            'confirm_delete': '',
+            'next': reverse('admin_articles'),
+        })
+        self.assertRedirects(applied, reverse('admin_articles'), fetch_redirect_response=False)
+        self.product.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(str(self.product.price), '22000.00')
+        self.assertEqual(str(second.price), '22000.00')
+
+    def test_bulk_product_delete_requires_explicit_preview_confirmation(self):
+        self.client.force_login(self.admin)
+        preview = self.client.post(reverse('admin_articles_groupes'), {
+            'action': 'preview',
+            'product_ids': [str(self.product.pk)],
+            'price_mode': '',
+            'price_value': '',
+            'stock_value': '',
+            'description_value': '',
+            'target_collection': '',
+            'visibility': '',
+            'delete_selected': 'on',
+            'confirm_delete': 'yes',
+            'next': reverse('admin_articles'),
+        })
+        self.assertEqual(preview.status_code, 200)
+        self.assertContains(preview, 'SUPPRESSION')
+        self.assertTrue(Product.objects.filter(pk=self.product.pk).exists())
 
     def test_customer_cannot_toggle_product_visibility(self):
         self.client.force_login(self.customer)

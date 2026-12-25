@@ -82,6 +82,102 @@
   font-size: 13px;
 }
 
+.personalize-fixed-sign {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  background: linear-gradient(110deg, #fffdf8, #f1eadb);
+  color: var(--muted);
+}
+
+.personalize-fixed-sign strong {
+  color: #80622e;
+}
+
+.personalize-colors {
+  margin: 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  background: linear-gradient(145deg, #fff, #f7f4ed);
+}
+
+.personalize-colors legend {
+  padding: 0 8px;
+  font-family: var(--serif);
+  font-size: 22px;
+}
+
+.personalize-colors > p {
+  margin: -6px 0 18px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.personalize-color-groups {
+  display: grid;
+  gap: 22px;
+}
+
+.personalize-color-label {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.personalize-color-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.personalize-color-option {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 8px 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #55534d;
+  cursor: pointer;
+  font-size: 12px;
+  text-align: center;
+  transition: background-color .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+.personalize-color-option:hover {
+  transform: translateY(-2px);
+  background: #fff;
+}
+
+.personalize-color-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.personalize-color-option:has(input:checked) {
+  border-color: #aa8848;
+  background: #fff;
+  color: var(--ink);
+}
+
+.personalize-color-option:has(input:focus-visible) {
+  outline: 2px solid #80622e;
+  outline-offset: 2px;
+}
+
+.personalize-color-swatch {
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgb(17 17 15 / 16%);
+  border-radius: 50%;
+  background: var(--swatch-color);
+  box-shadow: 0 2px 7px rgb(17 17 15 / 12%);
+}
+
 @media (max-width: 600px) {
   .horosco-customizer {
     padding: 14px;
@@ -89,5 +185,14 @@
 
   .horosco-colors {
     gap: 10px;
+  }
+
+  .personalize-colors {
+    padding: 14px 10px;
+  }
+
+  .personalize-color-swatches {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
   }
 }
